@@ -65,6 +65,9 @@ async function runCli({ command, args, input, cwd }: CliRun): Promise<string> {
       resolve(Buffer.concat(stdoutChunks).toString('utf8').trim());
     });
 
+    // A CLI that exits before reading its input breaks the pipe; unhandled, that
+    // crashes the hook. The close handler reports the actual reason.
+    child.stdin!.on('error', () => {});
     child.stdin!.write(input, 'utf8');
     child.stdin!.end();
   });

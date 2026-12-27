@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { openDb } from '../core/db.js';
 import { MemoryStore } from '../core/store.js';
 import { resolveProjectId } from '../core/project_id.js';
-import { projectDir } from '../config.js';
+import { loadConfig, projectDir } from '../config.js';
 
 // Opens the observation body in $EDITOR. On save, writes the new body back
 // to the DB. Title-editing is intentionally out of scope to keep the flow
@@ -65,7 +65,11 @@ export async function editCommand(id: string, options: { cwd?: string } = {}): P
       return 0;
     }
 
-    db.prepare('UPDATE observations SET body = ? WHERE id = ?').run(newBody, id);
+    const redactPatterns = loadConfig({ cwd }).privacy.redact_patterns;
+    if (!store.update(id, { body: newBody }, { redactPatterns })) {
+      console.error(`observation ${id} has been deleted`);
+      return 1;
+    }
     console.log(`updated: ${id}`);
     return 0;
   } finally {

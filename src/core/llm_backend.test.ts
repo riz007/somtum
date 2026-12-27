@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ConfigSchema } from './schema.js';
-import { pickBackend } from './llm_backend.js';
+import { claudeCliSignedOut, pickBackend } from './llm_backend.js';
 
 const auto = ConfigSchema.parse({});
 const onPath =
@@ -35,5 +35,21 @@ describe('pickBackend', () => {
   it('honors an explicit backend', () => {
     const config = ConfigSchema.parse({ extraction: { backend: 'codex-cli' } });
     expect(pickBackend(config, { ANTHROPIC_API_KEY: 'sk-x' }, onPath('claude'))).toBe('codex-cli');
+  });
+});
+
+describe('claudeCliSignedOut', () => {
+  it('is true only when the CLI says so', () => {
+    expect(claudeCliSignedOut(() => '{ "loggedIn": false }')).toBe(true);
+    expect(claudeCliSignedOut(() => '{ "loggedIn": true }')).toBe(false);
+    expect(claudeCliSignedOut(() => 'unknown command: auth')).toBe(false);
+  });
+
+  it('reads the status from a non-zero exit', () => {
+    const exit = (stdout?: string) => () => {
+      throw Object.assign(new Error('exit 1'), { stdout });
+    };
+    expect(claudeCliSignedOut(exit('{"loggedIn":false}'))).toBe(true);
+    expect(claudeCliSignedOut(exit())).toBe(false);
   });
 });

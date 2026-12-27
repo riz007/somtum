@@ -62,4 +62,19 @@ describe('runImport', () => {
     writeFileSync(input, '{"kind":"decision","title":"a","body":"b"}\n{not json\n');
     expect(() => runImport({ input, dbPath, projectId: 'p1' })).toThrow('line 2 is not valid JSON');
   });
+
+  it('redacts secrets before storing', () => {
+    const input = join(tmp, 'mem.json');
+    const secret = `ghp_${'a1'.repeat(18)}`;
+    writeFileSync(
+      input,
+      JSON.stringify([{ kind: 'command', title: 'Push', body: `use ${secret}` }]),
+    );
+    runImport({ input, dbPath, projectId: 'p1' });
+
+    const db = openDb({ path: dbPath });
+    const [memory] = new MemoryStore(db).listByProject('p1');
+    db.close();
+    expect(memory?.body).toBe('use [REDACTED]');
+  });
 });

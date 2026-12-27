@@ -13,6 +13,8 @@ Somtum ออกแบบมาเพื่อเก็บข้อมูลข�
 - Anthropic keys (`sk-ant-...`)
 - Slack tokens (`xoxb-...`, `xoxp-...`)
 - AWS access keys (`AKIA...`)
+- โทเค็น GitHub, npm และ Google, JWT, private key
+- รหัสผ่านใน connection string (`postgres://user:...@host`) และใน `password=...` หรือ `secret: ...`
 
 คุณสามารถเพิ่มรูปแบบของคุณเองใน config:
 

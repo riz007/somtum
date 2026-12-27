@@ -62,6 +62,10 @@ claude   # or: codex — launched from ~/my-project
 
 If the session had no decisions, bug fixes, or learnings (e.g. you just asked the agent to say hello), the extractor correctly returns 0 observations.
 
+**The capture failed**
+
+Since 3.2.1 your agent shows a one-time notice when a session couldn't be saved, and `somtum doctor` shows the error and whether the `claude` CLI is signed out. Fix the cause (often `claude auth login`), then retry with `somtum backfill`.
+
 **Long session that ended mid-task (v2.x only)**
 
 Before v3, a session that ended while the agent was still working could be continued by the extraction model instead of analyzed. Those sessions were saved as 0 memories, with `ok` in the log. Upgrade to v3; old sessions can be re-captured by piping their transcript into `somtum hook post_session` (see [Upgrading to v3](/guide/upgrading-v3)).

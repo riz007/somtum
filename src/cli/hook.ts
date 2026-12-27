@@ -7,7 +7,13 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GLOBAL_DIR } from '../config.js';
-import { readToEnd, runPostSession, HookPayloadSchema } from '../hooks/post_session.js';
+import {
+  readToEnd,
+  recordCaptureFailure,
+  runPostSession,
+  HookPayloadSchema,
+  type HookPayload,
+} from '../hooks/post_session.js';
 import { runPrePrompt, PrePromptPayloadSchema } from '../hooks/pre_prompt.js';
 import { runPreRead, PreReadPayloadSchema } from '../hooks/pre_read.js';
 
@@ -56,15 +62,17 @@ export async function hookCommand(name: string): Promise<number> {
 
   switch (name) {
     case 'post_session': {
+      let payload: HookPayload | undefined;
       try {
-        const payload = HookPayloadSchema.parse(parsed);
+        payload = HookPayloadSchema.parse(parsed);
         const r = await raceTimeout(runPostSession(payload), timeoutMs, 'post_session');
+        const status = r.error ? `ERROR: ${r.error}` : 'ok';
         hookLog(
-          `[post_session] ok — extraction=${r.extraction} inserted=${r.inserted} spent=${r.tokensSpent} cache=${r.cacheEntriesAdded}`,
+          `[post_session] ${status} — extraction=${r.extraction} inserted=${r.inserted} spent=${r.tokensSpent} cache=${r.cacheEntriesAdded}`,
         );
         console.log(
           JSON.stringify({
-            ok: true,
+            ok: !r.error,
             inserted: r.inserted,
             cache_entries_added: r.cacheEntriesAdded,
             summaries_generated: r.summariesGenerated,
@@ -75,6 +83,7 @@ export async function hookCommand(name: string): Promise<number> {
       } catch (err) {
         const msg = (err as Error).message;
         hookLog(`[post_session] ERROR: ${msg}`);
+        if (payload) recordCaptureFailure(payload, msg);
         // Exit 0: hook failures must not break the user's Claude Code session.
         if (/401|403|authentication|api.?key/i.test(msg)) {
           console.error(

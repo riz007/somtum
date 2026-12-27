@@ -33,6 +33,26 @@ export function pickBackend(
   return null;
 }
 
+// `claude` on PATH says nothing about being signed in, and a signed-out CLI
+// fails every capture. Anything but a clear "no" counts as signed in.
+export function claudeCliSignedOut(
+  run: () => string = () =>
+    execFileSync('claude', ['auth', 'status'], {
+      encoding: 'utf8',
+      timeout: 5_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+): boolean {
+  let out: string;
+  try {
+    out = run();
+  } catch (err) {
+    // It exits non-zero when signed out but still prints the status.
+    out = String((err as { stdout?: unknown }).stdout ?? '');
+  }
+  return /"loggedIn"\s*:\s*false/.test(out);
+}
+
 export function callerFor(backend: Backend, config: Config): LlmCaller {
   switch (backend) {
     case 'anthropic':

@@ -418,6 +418,12 @@ close enough.
 - `somtum backfill` for the cold-start problem: discovery of past Claude Code
   and Codex sessions, cost preview via the same `planExtraction` the hook uses.
 
+**3.2.1.** Long sessions are condensed (`src/core/condense.ts`) instead of
+keeping only the tail: system turns dropped, tool output squeezed, then the
+longest messages. Failed captures are stored (`capture_failures`, migration
+008) and shown by `doctor` and once through the hook's `systemMessage`.
+`src/core/suspicious.ts` keeps memories that instruct the agent out of context.
+
 **Known limits.** An abandoned branch that is deleted without
 `somtum forget --branch` is indistinguishable from a merged one. A session that
 switched branches is attributed to the branch it ended on.

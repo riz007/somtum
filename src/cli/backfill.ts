@@ -13,7 +13,7 @@ import { AGENT_IDS, type AgentId } from '../agents/index.js';
 import type { Config } from '../core/schema.js';
 
 // Reading and parsing a transcript this large takes long enough to look hung,
-// and extraction only keeps its last 60k tokens anyway.
+// and extraction would have to cut most of it anyway.
 const MAX_TRANSCRIPT_BYTES = 100 * 1024 * 1024;
 
 export interface BackfillCandidate {
@@ -157,7 +157,8 @@ export async function backfillCommand(
       );
       inserted += r.inserted;
       spent += r.tokensSpent;
-      console.log(`${label}  ${r.inserted} memories  (${n(r.tokensSpent)} tokens)`);
+      if (r.error) console.error(`${label}  failed: ${r.error}`);
+      else console.log(`${label}  ${r.inserted} memories  (${n(r.tokensSpent)} tokens)`);
     } catch (err) {
       console.error(`${label}  failed: ${(err as Error).message}`);
     }

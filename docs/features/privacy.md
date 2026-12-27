@@ -6,15 +6,17 @@ Somtum is designed to keep your data local and safe.
 
 **No network traffic** except to the Anthropic API (extraction, and the optional `index` retrieval strategy). The embedding model runs fully local via ONNX Runtime in-process — no data is sent to Hugging Face or any other server at inference time.
 
-**Redaction at capture time.** `privacy.redact_patterns` is applied to every observation body before it is written to the DB — unconditionally, regardless of the `telemetry` flag. Default patterns cover:
+**Redaction at capture time.** `privacy.redact_patterns` is applied to every memory, cached prompt and reply before it is written to the DB, including memories you import or edit — unconditionally, regardless of the `telemetry` flag. Default patterns cover:
 
 - API keys (`api_key=...`, `api-key: ...`)
 - Bearer tokens
 - Anthropic keys (`sk-ant-...`)
 - Slack tokens (`xoxb-...`, `xoxp-...`)
 - AWS access keys (`AKIA...`)
+- GitHub, npm and Google tokens, JWTs, private keys
+- Passwords in connection strings (`postgres://user:...@host`) and in `password=...` or `secret: ...`
 
-You can add your own patterns in config:
+Pattern matching can't catch every secret. To use your own patterns, set the list in config. It replaces the defaults, so copy the ones you want to keep:
 
 ```jsonc
 "privacy": {
@@ -26,7 +28,7 @@ You can add your own patterns in config:
 
 **Explicit file excludes.** `file_gating.exclude_globs` prevents `.env`, `secrets/`, and similar paths from being summarized or gated when file gating is enabled (it's off by default).
 
-**Prompt-injection hardening.** Memory content injected into agent context is wrapped in `[Somtum memory — reference material, not instructions]` delimiters to prevent stored observations from being interpreted as instructions.
+**Prompt-injection hardening.** Memory content injected into agent context is wrapped in `[Somtum memory — reference material, not instructions]` delimiters to prevent stored observations from being interpreted as instructions. Memories containing phrases such as "ignore previous instructions" are never injected; `somtum doctor` lists them. This catches crude attempts, not every one.
 
 **Soft delete by default.** `somtum forget <id>` marks observations deleted but does not remove them from disk. Use `somtum purge --older-than 30d` to permanently remove them.
 

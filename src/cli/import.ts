@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { openDb } from '../core/db.js';
 import { MemoryStore } from '../core/store.js';
 import { resolveProjectId } from '../core/project_id.js';
-import { projectDir } from '../config.js';
+import { loadConfig, projectDir } from '../config.js';
 import type { z } from 'zod';
 import { ObservationInputSchema } from '../core/schema.js';
 
@@ -52,6 +52,7 @@ export function runImport(opts: {
   const format = opts.format ?? (opts.input.endsWith('.jsonl') ? 'jsonl' : 'json');
   const items: unknown[] = format === 'jsonl' ? parseJsonl(raw) : (JSON.parse(raw) as unknown[]);
 
+  const redactPatterns = loadConfig({ cwd }).privacy.redact_patterns;
   const db = openDb({ path: dbPath });
   const result: ImportResult = { imported: 0, skipped: 0, errors: [] };
 
@@ -85,7 +86,7 @@ export function runImport(opts: {
           ...parsed.data,
           project_id: parsed.data.project_id || projectId,
         };
-        store.insert(input);
+        store.insert(input, { redactPatterns });
         result.imported += 1;
       } catch (err) {
         result.errors.push((err as Error).message);
