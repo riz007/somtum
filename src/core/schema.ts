@@ -176,15 +176,23 @@ export const ConfigSchema = z.object({
   privacy: z
     .object({
       telemetry: z.boolean().default(false),
-      redact_patterns: z
-        .array(z.string())
-        .default([
-          'api[_-]?key\\s*[:=]\\s*["\']?[A-Za-z0-9_\\-]{8,}["\']?',
-          'bearer\\s+[A-Za-z0-9_\\-.]+',
-          'sk-[A-Za-z0-9_\\-]{20,}',
-          'xox[baprs]-[A-Za-z0-9-]{10,}',
-          'AKIA[0-9A-Z]{16}',
-        ]),
+      redact_patterns: z.array(z.string()).default([
+        'api[_-]?key\\s*[:=]\\s*["\']?[A-Za-z0-9_\\-]{8,}["\']?',
+        'bearer\\s+[A-Za-z0-9_\\-.]+',
+        'sk-[A-Za-z0-9_\\-]{20,}',
+        'xox[baprs]-[A-Za-z0-9-]{10,}',
+        'AKIA[0-9A-Z]{16}',
+        'gh[pousr]_[A-Za-z0-9]{30,}',
+        'github_pat_[A-Za-z0-9_]{20,}',
+        'npm_[A-Za-z0-9]{36}',
+        'AIza[A-Za-z0-9_\\-]{35}',
+        'eyJ[A-Za-z0-9_\\-]{10,}\\.eyJ[A-Za-z0-9_\\-]{5,}\\.[A-Za-z0-9_\\-]{5,}',
+        '-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)',
+        // The password in scheme://user:password@host.
+        '(?<=://[^\\s:/@]{0,64}:)[^\\s/@]+(?=@)',
+        // Needs a digit, so prose like "password: required" is left alone.
+        '(?<=(?:password|passwd|pwd|secret|(?:access|auth)[_-]?token)["\']?\\s{0,3}[:=]\\s{0,3}["\']?)(?=[^\\s"\',;]*\\d)[^\\s"\',;]{8,}',
+      ]),
     })
     .prefault({}),
   sync: z

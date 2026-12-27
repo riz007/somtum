@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { redact, redactAll, REDACTION_PLACEHOLDER } from '../../src/core/privacy.js';
+import { ConfigSchema } from '../../src/core/schema.js';
 import { MemoryStore } from '../../src/core/store.js';
 import { makeDb, FAKE_SECRETS, DEFAULT_REDACT_PATTERNS, SECRET_TRANSCRIPTS } from './fixtures.js';
 
@@ -169,5 +170,51 @@ describe('store.insert() — redacts secrets before writing to DB', () => {
     expect(fetched).not.toBeNull();
     expect(fetched!.body).not.toContain('faketoken1234567890');
     db.close();
+  });
+});
+
+describe('shipped default patterns', () => {
+  const patterns = ConfigSchema.parse({}).privacy.redact_patterns;
+  const alnum = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  // Built here because secret scanners flag a literal one.
+  const fakeJwt = [{ alg: 'HS256' }, { sub: '1' }]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
+    .concat('signature')
+    .join('.');
+
+  it.each([
+    ['GitHub token', `ghp_${alnum}`],
+    ['GitHub fine-grained token', `github_pat_${alnum}`],
+    ['npm token', `npm_${alnum}`],
+    ['Google API key', `AIza${alnum.slice(0, 35)}`],
+    ['JWT', fakeJwt],
+    ['private key', '-----BEGIN RSA PRIVATE KEY-----\nMIIE\nabc\n-----END RSA PRIVATE KEY-----'],
+    ['cut-off private key', '-----BEGIN PRIVATE KEY-----\nMIIEabc'],
+  ])('removes a %s', (_name, secret) => {
+    expect(redactAll(`before ${secret}`, patterns)).toBe(`before ${REDACTION_PLACEHOLDER}`);
+  });
+
+  it('removes only the password from a connection string', () => {
+    expect(redactAll('postgres://admin:hunter2@db.example/prod', patterns)).toBe(
+      `postgres://admin:${REDACTION_PLACEHOLDER}@db.example/prod`,
+    );
+  });
+
+  it.each(['DB_PASSWORD=hunter2hunter2', '"password": "hunter2hunter2"', "secret: 'abc12345'"])(
+    'removes the value in %s',
+    (text) => {
+      const out = redactAll(text, patterns);
+      expect(out).toContain(REDACTION_PLACEHOLDER);
+      expect(out).not.toMatch(/hunter2|abc12345/);
+    },
+  );
+
+  it.each([
+    'password: required field, checked on the server',
+    'Dev server runs at http://localhost:3000/users/@me',
+    'npm_config_registry and gh_pages are not secrets',
+    'secret = process.env.SESSION_SECRET',
+  ])('leaves ordinary text alone: %s', (text) => {
+    expect(redactAll(text, patterns)).toBe(text);
   });
 });

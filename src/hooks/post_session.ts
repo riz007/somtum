@@ -25,6 +25,7 @@ import { scopeToBranch, newestOfDuplicates } from '../core/recall_filter.js';
 import { callerFor, NO_BACKEND_MESSAGE, pickBackend } from '../core/llm_backend.js';
 import { memoriesDir, writeMemoryMarkdown } from '../core/memory_files.js';
 import { projectNameFromCwd, resolveProjectId } from '../core/project_id.js';
+import { redactAll } from '../core/privacy.js';
 import { embedMissing } from '../core/reindex.js';
 import { Bm25Retriever } from '../core/retriever/bm25.js';
 import type { Config } from '../core/schema.js';
@@ -80,7 +81,7 @@ function resolveTranscript(payload: HookPayload): ResolvedTranscript {
 function populateCache(
   db: DB,
   turns: ReturnType<typeof parseTranscript>,
-  opts: { cwd: string; model: string; cache: Config['cache'] },
+  opts: { cwd: string; model: string; cache: Config['cache']; redactPatterns: string[] },
 ): number {
   const cache = new PromptCache(db);
   const pairs = extractPromptResponsePairs(turns);
@@ -90,8 +91,8 @@ function populateCache(
     const { fingerprint } = fingerprintFiles(pair.files_touched, { cwd: opts.cwd });
     cache.put({
       prompt_hash: hashPrompt(pair.prompt),
-      prompt_text: pair.prompt,
-      response: pair.response,
+      prompt_text: redactAll(pair.prompt, opts.redactPatterns),
+      response: redactAll(pair.response, opts.redactPatterns),
       model: opts.model,
       context_fingerprint: fingerprint,
       files_touched: pair.files_touched,
@@ -177,14 +178,15 @@ async function populateFileSummaries(
     results.forEach((result, j) => {
       const item = batch[j]!;
       if (result.status === 'fulfilled') {
+        const summary = redactAll(result.value.summary, opts.config.privacy.redact_patterns);
         store.upsert({
           project_id: opts.projectId,
           path: item.path,
           content_hash: item.stat.contentHash,
           mtime: item.stat.mtime,
           tokens: item.stat.tokens,
-          summary: result.value.summary,
-          summary_hash: summaryHash(result.value.summary),
+          summary,
+          summary_hash: summaryHash(summary),
         });
         opts.ledger.record(
           opts.projectId,
@@ -440,6 +442,7 @@ export async function runPostSession(
           cwd,
           model: config.extraction.model,
           cache: config.cache,
+          redactPatterns: config.privacy.redact_patterns,
         })
       : 0;
 

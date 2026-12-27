@@ -229,3 +229,28 @@ describe('runPostSession — incremental extraction and metering', () => {
   });
 });
 
+describe('prompt cache', () => {
+  it('stores prompts and replies redacted', async () => {
+    const line = (role: string, content: string) =>
+      JSON.stringify({ type: role, message: { role, content } });
+    await runPostSession(
+      {
+        session_id: 's-cache',
+        transcript: [
+          line('user', 'connect to postgres://admin:hunter2@db/prod'),
+          line('assistant', 'Connected with password=hunter2hunter2'),
+        ].join('\n'),
+      },
+      {
+        cwd: tmp,
+        db,
+        config: ConfigSchema.parse({ extraction: { min_new_tokens: 0 } }),
+        caller: fakeCaller(),
+        indexPath: join(tmp, 'index.md'),
+      },
+    );
+    const rows = db.prepare('SELECT * FROM cache_entries').all();
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain('hunter2');
+  });
+});
