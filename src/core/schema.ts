@@ -108,6 +108,8 @@ export const ExtractedObservationSchema = z.object({
   body: z.string().min(1),
   files: z.array(z.string()).default([]),
   tags: z.array(z.string()).default([]),
+  // A quote from the transcript backing the main claim. Checked, not stored.
+  evidence: z.string().optional(),
 });
 export type ExtractedObservation = z.infer<typeof ExtractedObservationSchema>;
 

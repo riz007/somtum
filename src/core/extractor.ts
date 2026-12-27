@@ -6,6 +6,7 @@ import {
   type ExtractedObservation,
   ObservationKind,
 } from './schema.js';
+import { keepGrounded } from './grounding.js';
 import { countTokens } from './tokens.js';
 
 // The LLM contract. Kept minimal so tests can inject a fake caller without
@@ -31,7 +32,8 @@ interface CliRun {
 // post_session → ... deadlocks.
 async function runCli({ command, args, input, cwd }: CliRun): Promise<string> {
   const { spawn } = await import('node:child_process');
-  const TIMEOUT_MS = 60_000;
+  // Long sessions have taken 70s. post_session as a whole gets 90s.
+  const TIMEOUT_MS = 80_000;
 
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -143,13 +145,14 @@ const JSON_SCHEMA_HINT = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['kind', 'title', 'body'],
+        required: ['kind', 'title', 'body', 'evidence'],
         properties: {
           kind: { enum: ObservationKind.options },
           title: { type: 'string', maxLength: 80 },
           body: { type: 'string' },
           files: { type: 'array', items: { type: 'string' } },
           tags: { type: 'array', items: { type: 'string' } },
+          evidence: { type: 'string', maxLength: 200 },
         },
       },
     },
@@ -176,6 +179,19 @@ REJECT:
 - Code written then immediately discarded
 - Conversational filler
 - Two observations about the same fact: merge them into one.
+
+ACCURACY: the reader will treat every sentence as fact and cannot check it.
+- Write only what the transcript states. Leave a detail out rather than guess
+  it: a short true memory beats a complete one with an invented part.
+- "[… N characters cut …]" and "… [truncated]" mean text was removed. Never
+  fill in what might have been there. Tool output may be missing entirely.
+- How a fix or feature works must come from a sentence that explains it. Check
+  the direction: before or after, added or removed, on or off by default.
+- When a later turn corrects an earlier one, keep only the later version.
+- kind "decision" is for what the user chose, asked for or approved. Something
+  the assistant only suggested is not a decision.
+- evidence: one sentence or phrase copied exactly from the transcript that
+  supports the main claim. If you cannot find one, drop the observation.
 
 OUTPUT: a single JSON object matching this schema exactly. No prose, no markdown fences.
 
@@ -226,6 +242,8 @@ export interface ExtractionOutcome {
   observations: ExtractedObservation[];
   tokensSpent: number;
   retries: number;
+  // Dropped because their quote isn't in the transcript.
+  ungrounded: number;
 }
 
 export async function extract(
@@ -270,17 +288,18 @@ export async function extract(
     }
 
     const validation:
-      | { success: true; data: ExtractorResponse }
-      | { success: false; error: { message: string } } = ExtractorResponseSchema.safeParse(parsed);
+      { success: true; data: ExtractorResponse } | { success: false; error: { message: string } } =
+      ExtractorResponseSchema.safeParse(parsed);
     if (!validation.success) {
       lastError = validation.error.message;
       attempt += 1;
       continue;
     }
 
-    const observations = validation.data.observations.slice(0, options.maxObservations);
+    const grounded = keepGrounded(validation.data.observations, transcript);
     return {
-      observations,
+      observations: grounded.slice(0, options.maxObservations),
+      ungrounded: validation.data.observations.length - grounded.length,
       tokensSpent: totalInput + totalOutput,
       retries: attempt,
     };
@@ -291,6 +310,7 @@ export async function extract(
   );
   return {
     observations: [],
+    ungrounded: 0,
     tokensSpent: totalInput + totalOutput,
     retries: attempt,
   };

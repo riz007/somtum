@@ -7,7 +7,7 @@ import { findTranscript } from '../agents/index.js';
 import { GLOBAL_DIR, loadConfig, projectDir } from '../config.js';
 import { hashPrompt, PromptCache } from '../core/cache.js';
 import { CaptureFailureStore } from '../core/capture_failures.js';
-import { condenseTurns } from '../core/condense.js';
+import { condenseTurns, type Condensed } from '../core/condense.js';
 import { openDb, type DB } from '../core/db.js';
 import { deduplicateObservations } from '../core/dedup.js';
 import { ensureEmbedderConfigured } from '../core/embeddings_bootstrap.js';
@@ -253,7 +253,7 @@ export interface ExtractionPlan {
   tokens: number;
   resumeAt: number;
   // Whether the session had to be shortened to fit; see condenseTurns.
-  loss: 'none' | 'trimmed' | 'cut';
+  loss: Condensed['loss'];
 }
 
 // What an extraction of this session would send right now: only the turns not
@@ -379,10 +379,13 @@ export async function runPostSession(
     // that compacts and then ends is extracted once, not twice.
     const plan = planExtraction(db, sessionId, resolved);
     const { transcript, resumeAt, tokens: transcriptTokens } = plan;
-    if (plan.loss === 'trimmed') {
-      hookLog(`[post_session] long session: shortened to ${transcriptTokens} tokens, whole conversation kept`);
-    } else if (plan.loss === 'cut') {
-      hookLog(`[post_session] WARN: session too long; its oldest turns were left out`);
+    if (plan.loss !== 'none') {
+      const kept = {
+        tools: 'every message kept, tool output shortened',
+        text: 'long messages shortened',
+        cut: 'WARN: oldest messages left out',
+      }[plan.loss];
+      hookLog(`[post_session] long session: ${transcriptTokens} tokens sent, ${kept}`);
     }
 
     let extraction: RunResult['extraction'] = resumeAt > 0 ? 'incremental' : 'full';
@@ -390,6 +393,7 @@ export async function runPostSession(
       observations: [],
       tokensSpent: 0,
       retries: 0,
+      ungrounded: 0,
     };
 
     let error: string | undefined;
@@ -414,6 +418,9 @@ export async function runPostSession(
         maxRetries: config.extraction.max_retries,
       });
       ledger.record(projectId, 'extraction', outcome.tokensSpent, sessionId);
+      if (outcome.ungrounded > 0) {
+        hookLog(`[post_session] dropped ${outcome.ungrounded}: quote not found in the session`);
+      }
 
       const gaveUp = outcome.retries > config.extraction.max_retries;
       if (gaveUp) error = `the model returned no usable output after ${outcome.retries} attempts`;
