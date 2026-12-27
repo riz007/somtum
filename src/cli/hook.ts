@@ -4,7 +4,9 @@
 //
 // Reads a JSON payload on stdin and dispatches to the named hook module.
 
-import { appendFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { appendFileSync, closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GLOBAL_DIR } from '../config.js';
 import {
@@ -41,6 +43,29 @@ function hookLog(msg: string): void {
   }
 }
 
+// Agents cancel a SessionEnd hook after a second or two, and extraction takes
+// up to a minute, so the capture runs in a process of its own. The payload goes
+// through a file: a pipe would close when this process exits.
+function captureInBackground(raw: string): void {
+  const dir = mkdtempSync(join(tmpdir(), 'somtum-hook-'));
+  try {
+    const file = join(dir, 'payload.json');
+    writeFileSync(file, raw, { mode: 0o600 });
+    const stdin = openSync(file, 'r');
+    const child = spawn(process.execPath, [process.argv[1]!, 'hook', 'post_session'], {
+      detached: true,
+      windowsHide: true,
+      stdio: [stdin, 'ignore', 'ignore'],
+      env: { ...process.env, SOMTUM_BACKGROUND: '1' },
+    });
+    child.on('error', (err) => hookLog(`[post_session] ERROR: ${err.message}`));
+    child.unref();
+    closeSync(stdin);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function hookCommand(name: string): Promise<number> {
   // Prevent re-entrant hook execution when somtum itself spawns `claude -p`
   // during extraction. Without this guard the child claude process fires
@@ -65,6 +90,10 @@ export async function hookCommand(name: string): Promise<number> {
       let payload: HookPayload | undefined;
       try {
         payload = HookPayloadSchema.parse(parsed);
+        if (payload.hook_event_name === 'SessionEnd' && !process.env['SOMTUM_BACKGROUND']) {
+          captureInBackground(raw);
+          return 0;
+        }
         const r = await raceTimeout(runPostSession(payload), timeoutMs, 'post_session');
         const status = r.error ? `ERROR: ${r.error}` : 'ok';
         hookLog(
