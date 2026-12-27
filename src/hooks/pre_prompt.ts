@@ -16,6 +16,7 @@ import { RetrievalStatsStore } from '../core/retrieval_stats.js';
 import { TokenLedger } from '../core/ledger.js';
 import { BranchView } from '../core/git_context.js';
 import { scopeToBranch, newestOfDuplicates } from '../core/recall_filter.js';
+import { isSuspicious, isSuspiciousMemory } from '../core/suspicious.js';
 import { countTokens } from '../core/tokens.js';
 import type { Config, CacheEntry } from '../core/schema.js';
 import type { RetrievalResult } from '../core/retriever/types.js';
@@ -302,6 +303,7 @@ async function buildMemoryContext(
   }
 
   let results = mergeResults([projectResults, globalResults], pool);
+  results = results.filter((r) => !isSuspiciousMemory(r.observation));
 
   // Filter by relevance threshold — avoids injecting weakly matched memories.
   if (minScore > 0) results = results.filter((r) => r.score >= minScore);
@@ -452,6 +454,8 @@ export async function runPrePrompt(
         }
       }
     }
+
+    if (cacheHit && isSuspicious(cacheHit.response)) cacheHit = null;
 
     if (cacheHit) {
       cache.touch(cacheHit.id);

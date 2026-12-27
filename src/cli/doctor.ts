@@ -11,6 +11,7 @@ import {
 } from '../core/embeddings_xenova.js';
 import { CaptureFailureStore } from '../core/capture_failures.js';
 import { claudeCliSignedOut, pickBackend } from '../core/llm_backend.js';
+import { isSuspiciousMemory } from '../core/suspicious.js';
 import { resolveProjectId } from '../core/project_id.js';
 import { MemoryStore } from '../core/store.js';
 
@@ -152,6 +153,15 @@ export function runDoctor(opts: { cwd?: string } = {}): DoctorResult {
             ],
           }),
     });
+
+    const suspicious = store.listByProject(projectId).filter(isSuspiciousMemory);
+    if (suspicious.length > 0) {
+      checks.push({
+        name: 'suspicious_memories',
+        ok: true,
+        detail: `${suspicious.length} not injected, look like instructions to the agent: ${suspicious.map((o) => o.id).join(', ')} (review with \`somtum show <id>\`)`,
+      });
+    }
 
     // 10. Cache entries
     const cache = new PromptCache(db);
