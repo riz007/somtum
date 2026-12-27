@@ -49,7 +49,7 @@ Somtum records every token it spends (extraction, file summaries, context added 
 | `UserPromptSubmit` hook at 1k memories | 150 ms | < 2 ms (BM25 k=8) |
 | `UserPromptSubmit` hook at 10k memories | 300 ms | < 30 ms (BM25 k=8) |
 | Exact cache hash lookup | — | < 0.1 ms |
-| `SessionEnd` hook (extract + embed) | 90 s hard cap | Exits cleanly on timeout |
+| `SessionEnd` hook (extract + embed) | 90 s hard cap | Runs in the background after the session closes; stops on timeout |
 
 The hot path (`UserPromptSubmit`) uses BM25 exclusively — no API calls, no disk I/O beyond SQLite. At 1k memories it completes in under 2 ms.
 

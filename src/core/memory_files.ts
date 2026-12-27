@@ -1,7 +1,11 @@
 // Human-readable mirror: memories/<YYYY-MM>/<ulid>.md
 // SQLite is the source of truth; these are derived and regenerated on import.
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import type { DB } from './db.js';
+import { generateIndex } from './index_gen.js';
+import { projectNameFromCwd } from './project_id.js';
+import { MemoryStore } from './store.js';
 import type { Observation } from './schema.js';
 
 function isoMonth(ms: number): string {
@@ -34,4 +38,23 @@ export function writeMemoryMarkdown(obs: Observation, memoriesDir: string): stri
 
 export function memoriesDir(projectDir: string): string {
   return join(projectDir, 'memories');
+}
+
+// Brings the memory's file and index.md in line after an edit.
+export function refreshMirror(db: DB, obs: Observation, cwd: string): void {
+  if (db.memory) return;
+  const dir = dirname(db.name);
+  const store = new MemoryStore(db);
+  try {
+    writeMemoryMarkdown(obs, memoriesDir(dir));
+    generateIndex({
+      store,
+      projectId: obs.project_id,
+      outputPath: join(dir, 'index.md'),
+      projectName: projectNameFromCwd(cwd),
+      totalTokensSaved: store.totalTokensSaved(obs.project_id),
+    });
+  } catch {
+    // Non-fatal: SQLite is the source of truth.
+  }
 }

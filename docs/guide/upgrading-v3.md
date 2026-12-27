@@ -64,10 +64,8 @@ These were found by running Somtum against real Claude Code sessions. All are fi
 Claude Code keeps transcripts in `~/.claude/projects/<your-project-path-with-dashes>/`. To run v3 extraction over a project's past sessions, from the project root:
 
 ```bash
-for f in ~/.claude/projects/-Users-me-dev-my-project/*.jsonl; do
-  printf '{"transcript_path":"%s","cwd":"%s","hook_event_name":"SessionEnd"}' "$f" "$PWD" \
-    | somtum hook post_session
-done
+somtum backfill --dry-run   # list the sessions and what each would send
+somtum backfill --limit 3
 ```
 
 Each transcript costs one extraction call (up to 60k input tokens), so start with the sessions you care about. Sessions that were already captured will produce near-duplicates; Somtum marks the older one as superseded automatically.

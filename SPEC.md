@@ -234,9 +234,9 @@ DB of 2000 entries); cache-hit context includes the entry age.
 ## 7. Workstream E — Hook robustness
 
 - **Per-phase timeout budget.** `hook.ts` gives `post_session` 90s total, but
-  extraction (60s CLI timeout) plus file summaries can exceed it; the race
+  extraction (80s CLI timeout) plus file summaries can exceed it; the race
   rejects while orphaned work continues and its results are lost. Split the
-  budget: extraction ≤ 60s, then file summaries get whatever remains minus a
+  budget: extraction ≤ 80s, then file summaries get whatever remains minus a
   5s reserve for index generation and warm-start. When the budget is
   exhausted, *skip* remaining phases cleanly (log `phase skipped: budget`)
   instead of racing the whole pipeline against one timer.
