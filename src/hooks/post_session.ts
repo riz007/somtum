@@ -7,6 +7,7 @@ import { findTranscript } from '../agents/index.js';
 import { GLOBAL_DIR, loadConfig, projectDir } from '../config.js';
 import { hashPrompt, PromptCache } from '../core/cache.js';
 import { CaptureFailureStore } from '../core/capture_failures.js';
+import { condenseTurns } from '../core/condense.js';
 import { openDb, type DB } from '../core/db.js';
 import { deduplicateObservations } from '../core/dedup.js';
 import { ensureEmbedderConfigured } from '../core/embeddings_bootstrap.js';
@@ -244,20 +245,19 @@ function writeWarmStart(db: DB, projectId: string, cwd: string, k = 8): void {
   }
 }
 
-// Cap transcript size to stay within model context limits.
-// At ~4 chars/token, 60k tokens ≈ 240 KB of text. Anything beyond that
-// risks a context-limit error in Haiku; we take the tail (most recent turns).
+// What one extraction may send. Keeps the cost of a long session bounded.
 const MAX_TRANSCRIPT_TOKENS = 60_000;
 
 export interface ExtractionPlan {
   transcript: string;
   tokens: number;
   resumeAt: number;
-  truncatedFrom: number | null;
+  // Whether the session had to be shortened to fit; see condenseTurns.
+  loss: 'none' | 'trimmed' | 'cut';
 }
 
 // What an extraction of this session would send right now: only the turns not
-// yet extracted, capped to the most recent MAX_TRANSCRIPT_TOKENS. Shared with
+// yet extracted, condensed to MAX_TRANSCRIPT_TOKENS. Shared with
 // `somtum backfill` so its cost preview matches what is actually sent.
 export function planExtraction(
   db: DB,
@@ -265,11 +265,18 @@ export function planExtraction(
   resolved: ResolvedTranscript,
 ): ExtractionPlan {
   const resumeAt = new SessionProgressStore(db).resumeIndex(sessionId, resolved.turns);
-  const pendingText =
-    resolved.turns.length > 0 ? renderTurns(resolved.turns.slice(resumeAt)) : resolved.text;
+  if (resolved.turns.length > 0) {
+    const { text, tokens, loss } = condenseTurns(
+      resolved.turns.slice(resumeAt),
+      MAX_TRANSCRIPT_TOKENS,
+    );
+    return { transcript: text, tokens, resumeAt, loss };
+  }
+
+  const pendingText = resolved.text;
   const pendingTokens = countTokens(pendingText);
   if (pendingTokens <= MAX_TRANSCRIPT_TOKENS) {
-    return { transcript: pendingText, tokens: pendingTokens, resumeAt, truncatedFrom: null };
+    return { transcript: pendingText, tokens: pendingTokens, resumeAt, loss: 'none' };
   }
   // Characters per token varies with content (code is denser than prose), so
   // shrink from the estimate until the measured count is under the cap.
@@ -281,7 +288,7 @@ export function planExtraction(
     );
     tokens = countTokens(transcript);
   }
-  return { transcript, tokens, resumeAt, truncatedFrom: pendingText.length };
+  return { transcript, tokens, resumeAt, loss: 'cut' };
 }
 
 // If the parser found structured turns, render them compactly for the extractor.
@@ -372,10 +379,10 @@ export async function runPostSession(
     // that compacts and then ends is extracted once, not twice.
     const plan = planExtraction(db, sessionId, resolved);
     const { transcript, resumeAt, tokens: transcriptTokens } = plan;
-    if (plan.truncatedFrom !== null) {
-      hookLog(
-        `[post_session] WARN: transcript truncated to last ~${MAX_TRANSCRIPT_TOKENS * 4} chars (was ${plan.truncatedFrom})`,
-      );
+    if (plan.loss === 'trimmed') {
+      hookLog(`[post_session] long session: shortened to ${transcriptTokens} tokens, whole conversation kept`);
+    } else if (plan.loss === 'cut') {
+      hookLog(`[post_session] WARN: session too long; its oldest turns were left out`);
     }
 
     let extraction: RunResult['extraction'] = resumeAt > 0 ? 'incremental' : 'full';
