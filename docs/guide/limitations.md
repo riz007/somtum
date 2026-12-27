@@ -14,6 +14,14 @@ Somtum is production-ready, but it has real trade-offs worth knowing before you 
 
 ---
 
+## Extracted memories can be wrong
+
+**The problem:** A small model writes the memories, and it can misread a session. Since 3.2.2 it has to quote the session for each memory, and Somtum drops a memory whose quote isn't there. That catches invented claims, not every misreading.
+
+**What to do:** skim `somtum list` now and then. Fix a memory with `somtum edit <id>`, or remove it with `somtum forget <id>`.
+
+---
+
 ## BM25 can't find semantically similar memories
 
 **The problem:** The default retrieval is BM25, keyword matching over SQLite FTS5. It's fast and offline, but purely lexical: a memory titled _"migrated from Jest to Vitest"_ will **not** surface when you ask _"why did we switch test runners?"_, because no words overlap. Automatic recall on each prompt always uses BM25, to stay fast.

@@ -98,7 +98,7 @@ somtum serve --port 3001
 
 ## Agent appears to keep running after session ends
 
-The `SessionEnd` hook has a hard 90-second timeout. If sessions appear stuck, verify you are on v1.1.0+:
+Agents cancel a `SessionEnd` hook after a second or two, so since 3.2.2 the capture runs in a background process for up to 90 seconds after you close the session. New memories appear when it finishes. To see how the last capture went:
 
 ```bash
 somtum --version
