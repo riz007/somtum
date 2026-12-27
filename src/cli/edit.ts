@@ -3,6 +3,7 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { openDb } from '../core/db.js';
+import { refreshMirror } from '../core/memory_files.js';
 import { MemoryStore } from '../core/store.js';
 import { resolveProjectId } from '../core/project_id.js';
 import { loadConfig, projectDir } from '../config.js';
@@ -66,10 +67,12 @@ export async function editCommand(id: string, options: { cwd?: string } = {}): P
     }
 
     const redactPatterns = loadConfig({ cwd }).privacy.redact_patterns;
-    if (!store.update(id, { body: newBody }, { redactPatterns })) {
+    const updated = store.update(id, { body: newBody }, { redactPatterns });
+    if (!updated) {
       console.error(`observation ${id} has been deleted`);
       return 1;
     }
+    refreshMirror(db, updated, cwd);
     console.log(`updated: ${id}`);
     return 0;
   } finally {

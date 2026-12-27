@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { DB } from '../core/db.js';
 import type { Config } from '../core/schema.js';
+import { refreshMirror } from '../core/memory_files.js';
 import { MemoryStore } from '../core/store.js';
 import { PromptCache, hashPrompt } from '../core/cache.js';
 import { makeRetriever, strategyAvailable } from '../core/retriever/factory.js';
@@ -249,6 +250,7 @@ export function update(ctx: ToolContext, input: z.infer<typeof UpdateInput>): ob
   if (!updated) {
     return { ok: false, error: 'not_found', tokens: 0 };
   }
+  refreshMirror(ctx.db, updated, ctx.cwd ?? process.cwd());
   return {
     ok: true,
     id: updated.id,
