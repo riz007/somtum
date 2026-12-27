@@ -13,6 +13,8 @@ Somtum আপনার ডেটা স্থানীয় এবং নির
 - Anthropic keys (`sk-ant-...`)
 - Slack tokens (`xoxb-...`, `xoxp-...`)
 - AWS access keys (`AKIA...`)
+- GitHub, npm ও Google টোকেন, JWT, private key
+- connection string-এর (`postgres://user:...@host`) এবং `password=...` বা `secret: ...`-এর পাসওয়ার্ড
 
 কনফিগে আপনার নিজস্ব প্যাটার্ন যোগ করতে পারেন:
 

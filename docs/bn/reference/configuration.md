@@ -83,6 +83,7 @@ somtum config set injection.max_chars 3000   # ইনজেকশন সাই�
       "sk-[A-Za-z0-9_\\-]{20,}",
       "xox[baprs]-[A-Za-z0-9-]{10,}",
       "AKIA[0-9A-Z]{16}"
+      // ...আরও আছে: ডিফল্ট দেখুন src/core/schema.ts-এ। এটি সেট করলে পুরো তালিকা প্রতিস্থাপিত হয়।
     ]
   },
   "sync": {

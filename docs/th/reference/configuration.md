@@ -83,6 +83,7 @@ somtum config set injection.max_chars 3000   # เพิ่มขีดจำก
       "sk-[A-Za-z0-9_\\-]{20,}",
       "xox[baprs]-[A-Za-z0-9-]{10,}",
       "AKIA[0-9A-Z]{16}"
+      // ...และอื่น ๆ ดูค่าเริ่มต้นใน src/core/schema.ts การตั้งค่านี้จะแทนที่ทั้งรายการ
     ]
   },
   "sync": {

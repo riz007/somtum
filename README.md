@@ -166,7 +166,7 @@ From 3.0:
 
 ## Privacy
 
-- Secrets matching `privacy.redact_patterns` (API keys, bearer tokens, AWS keys and similar) are redacted before anything is stored.
+- Secrets matching `privacy.redact_patterns` (API keys, access tokens, private keys, passwords in connection strings and similar) are redacted before anything is stored.
 - `.env` files and `secrets/` directories are never summarized.
 - Injected memories are wrapped in markers that tell the agent they are reference material, not instructions.
 - No telemetry. `somtum forget` soft-deletes; `somtum purge` removes for good.

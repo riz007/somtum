@@ -7,6 +7,15 @@ npm install -g somtum@latest
 somtum doctor
 ```
 
+## From 3.2.0 to 3.2.1
+
+| Change | What you'll notice | Action |
+| --- | --- | --- |
+| Imported and edited memories, and cached prompts and replies, are redacted. More secret types are covered | — | Data stored before 3.2.1 is not rewritten. If a secret may be in it, `somtum reset` clears the project. If you set your own `privacy.redact_patterns`, add the new defaults |
+| Failed captures are reported | A one-time notice in your agent, and an error in `somtum doctor` | Follow `somtum doctor`, then `somtum backfill` |
+| Long sessions keep their beginning | Decisions made early in a long session are captured | None |
+| Memories that try to instruct the agent are not injected | `somtum doctor` lists them | Review them with `somtum show <id>` |
+
 ## From 3.1 to 3.2
 
 | Change | What you'll notice | Action |

@@ -12,7 +12,7 @@ When a session ends or compacts, Somtum sends the conversation to a small model 
 
 - **Only new turns are sent.** Somtum keeps a cursor per session. A session that compacts and then ends is extracted in two parts, never twice. If the transcript was rewritten (a forked or edited session), the cursor no longer matches and Somtum falls back to a full extraction.
 - **Small deltas are skipped.** If there are fewer than `extraction.min_new_tokens` new tokens (default 500), no model call is made. The turns stay unextracted and are sent with the session's next extraction. A session that *ends* with fewer than 500 unextracted tokens is not extracted at all: that's usually a greeting or a one-line question, and the extraction prompt alone would cost more.
-- **Bulk is trimmed.** Tool results are cut to 1,000 characters and tool-call arguments (whole files inside edits, for example) to 300. Anything over 60,000 tokens keeps the most recent part.
+- **Bulk is trimmed.** Tool results are cut to 1,000 characters and tool-call arguments (whole files inside edits, for example) to 300. A session still over 60,000 tokens has its tool output shortened first, then its longest messages, so the start of the session is kept. Only when that isn't enough are the oldest turns left out.
 - **Retries are cheap.** If the model returns malformed JSON, the one retry sends only the bad output and the error, not the transcript.
 
 Who pays depends on the backend. The Anthropic API bills per token at Haiku rates. The `claude` and `codex` CLIs draw on your existing subscription's usage.

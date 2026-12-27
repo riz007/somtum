@@ -93,6 +93,7 @@ somtum config set injection.max_chars 3000   # raise injection size cap (default
       "sk-[A-Za-z0-9_\\-]{20,}",
       "xox[baprs]-[A-Za-z0-9-]{10,}",
       "AKIA[0-9A-Z]{16}"
+      // ...and more: see the defaults in src/core/schema.ts. Setting this replaces the whole list.
     ]
   },
   "sync": {
