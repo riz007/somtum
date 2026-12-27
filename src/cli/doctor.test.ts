@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { ulid } from 'ulid';
+import { CaptureFailureStore } from '../core/capture_failures.js';
 import { openDb } from '../core/db.js';
 import { projectDir } from '../config.js';
 
@@ -84,6 +85,22 @@ describe('doctor', () => {
       const check = runDoctor({ cwd: tempDir }).checks.find((c) => c.name === 'file_gating');
       expect(check?.ok).toBe(false);
       expect(check?.fix?.[0]).toContain('file_gating.enabled true');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails while the latest capture attempt has failed', () => {
+    const dir = projectDir('test-proj');
+    mkdirSync(dir, { recursive: true });
+    const db = openDb({ path: join(dir, 'db.sqlite') });
+    new CaptureFailureStore(db).record('test-proj', 's1', 'claude exited 1');
+    db.close();
+
+    try {
+      const check = runDoctor({ cwd: tempDir }).checks.find((c) => c.name === 'capture');
+      expect(check?.ok).toBe(false);
+      expect(check?.detail).toBe('1 session not saved; last error: claude exited 1');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

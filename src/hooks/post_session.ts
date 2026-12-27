@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { findTranscript } from '../agents/index.js';
 import { GLOBAL_DIR, loadConfig, projectDir } from '../config.js';
 import { hashPrompt, PromptCache } from '../core/cache.js';
+import { CaptureFailureStore } from '../core/capture_failures.js';
 import { openDb, type DB } from '../core/db.js';
 import { deduplicateObservations } from '../core/dedup.js';
 import { ensureEmbedderConfigured } from '../core/embeddings_bootstrap.js';
@@ -318,6 +319,25 @@ export interface RunResult {
   cacheEntriesAdded: number;
   embeddingsAdded: number;
   summariesGenerated: number;
+  // Set when the model never returned usable output; the session is retried.
+  error?: string;
+}
+
+// For failures that end the run, including the hook's own timeout, which
+// runPostSession can't see. Never throws.
+export function recordCaptureFailure(payload: HookPayload, error: string): void {
+  try {
+    if (!payload.session_id) return;
+    const projectId = payload.project_id ?? resolveProjectId(payload.cwd ?? process.cwd());
+    const db = openDb({ path: join(projectDir(projectId), 'db.sqlite') });
+    try {
+      new CaptureFailureStore(db).record(projectId, payload.session_id, error);
+    } finally {
+      db.close();
+    }
+  } catch {
+    // hook.log still has the error.
+  }
 }
 
 export async function runPostSession(
@@ -363,6 +383,7 @@ export async function runPostSession(
       retries: 0,
     };
 
+    let error: string | undefined;
     if (transcriptTokens === 0 || transcriptTokens < config.extraction.min_new_tokens) {
       // Too little new material to be worth a model call. The cursor is not
       // advanced, so these turns ride along with the next extraction.
@@ -386,8 +407,13 @@ export async function runPostSession(
       ledger.record(projectId, 'extraction', outcome.tokensSpent, sessionId);
 
       const gaveUp = outcome.retries > config.extraction.max_retries;
-      if (!gaveUp) progress.markExtracted(sessionId, projectId, resolved.turns);
+      if (gaveUp) error = `the model returned no usable output after ${outcome.retries} attempts`;
+      else progress.markExtracted(sessionId, projectId, resolved.turns);
     }
+
+    const failures = new CaptureFailureStore(db);
+    if (error) failures.record(projectId, sessionId, error);
+    else failures.clear(sessionId);
 
     const total = outcome.observations.length;
     const gitInfo = opts.git ?? captureGit(cwd);
@@ -500,6 +526,7 @@ export async function runPostSession(
       cacheEntriesAdded,
       embeddingsAdded,
       summariesGenerated,
+      ...(error ? { error } : {}),
     };
   } finally {
     if (ownsDb) db.close();

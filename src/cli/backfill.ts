@@ -157,7 +157,8 @@ export async function backfillCommand(
       );
       inserted += r.inserted;
       spent += r.tokensSpent;
-      console.log(`${label}  ${r.inserted} memories  (${n(r.tokensSpent)} tokens)`);
+      if (r.error) console.error(`${label}  failed: ${r.error}`);
+      else console.log(`${label}  ${r.inserted} memories  (${n(r.tokensSpent)} tokens)`);
     } catch (err) {
       console.error(`${label}  failed: ${(err as Error).message}`);
     }

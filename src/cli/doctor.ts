@@ -9,7 +9,8 @@ import {
   EMBEDDINGS_PACKAGE,
   embeddingsPackageInstalled,
 } from '../core/embeddings_xenova.js';
-import { pickBackend } from '../core/llm_backend.js';
+import { CaptureFailureStore } from '../core/capture_failures.js';
+import { claudeCliSignedOut, pickBackend } from '../core/llm_backend.js';
 import { resolveProjectId } from '../core/project_id.js';
 import { MemoryStore } from '../core/store.js';
 
@@ -172,14 +173,17 @@ export function runDoctor(opts: { cwd?: string } = {}): DoctorResult {
 
     // 11. Extraction backend: Anthropic credentials, claude CLI or codex CLI
     const backend = pickBackend(config);
+    const signedOut = backend === 'claude-cli' && claudeCliSignedOut();
     checks.push({
       name: 'extraction_backend',
-      ok: backend !== null,
+      ok: backend !== null && !signedOut,
       detail: backend
-        ? `${backend}${config.extraction.backend === 'auto' ? ' (auto)' : ''}`
+        ? `${backend}${config.extraction.backend === 'auto' ? ' (auto)' : ''}${signedOut ? ', but the claude CLI is signed out' : ''}`
         : 'none available — extraction will fail',
       ...(backend
-        ? {}
+        ? signedOut
+          ? { fix: ['claude auth login'] }
+          : {}
         : {
             fix: [
               'Claude Code: which claude   (reinstall or add it to PATH if nothing prints)',
@@ -189,6 +193,18 @@ export function runDoctor(opts: { cwd?: string } = {}): DoctorResult {
             ],
           }),
     });
+
+    const failures = new CaptureFailureStore(db).list(projectId);
+    if (failures.length > 0) {
+      const latestFailed = new CaptureFailureStore(db).isLatestAttemptFailed(projectId);
+      const count = `${failures.length} session${failures.length === 1 ? '' : 's'} not saved`;
+      checks.push({
+        name: 'capture',
+        ok: !latestFailed,
+        detail: `${count}; last error: ${failures[0]!.error}`,
+        fix: ['somtum backfill   # retry recent sessions once the cause is fixed'],
+      });
+    }
 
     // 12. Hooks: Claude Code (.claude/settings.json) and/or Codex (.codex/hooks.json)
     const hookFiles = [join('.claude', 'settings.json'), join('.codex', 'hooks.json')];

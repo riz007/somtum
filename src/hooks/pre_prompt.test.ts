@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CaptureFailureStore } from '../core/capture_failures.js';
 import { openDb, type DB } from '../core/db.js';
 import { PromptCache, hashPrompt } from '../core/cache.js';
 import { fingerprintFiles } from '../core/fingerprint.js';
@@ -275,6 +276,17 @@ describe('runPrePrompt', () => {
     const header = /~(\d+) tokens/.exec(r.hookSpecificOutput?.additionalContext ?? '');
     expect(header).not.toBeNull();
     expect(new TokenLedger(db).summary('p1').injection.tokens).toBe(Number(header![1]));
+  });
+
+  it('tells the user once that a session was not saved', async () => {
+    new CaptureFailureStore(db).record('p1', 's0', 'claude exited 1');
+    const ask = () =>
+      runPrePrompt(
+        { prompt: 'what is a cache', cwd: tmp },
+        { db, config: ConfigSchema.parse({}), projectId: 'p1' },
+      );
+    expect((await ask()).systemMessage).toContain('claude exited 1');
+    expect((await ask()).systemMessage).toBeUndefined();
   });
 
   describe('on a git branch', () => {

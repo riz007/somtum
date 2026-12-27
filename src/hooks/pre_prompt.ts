@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, readdir
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { loadConfig, projectDir, globalDbPath, GLOBAL_DIR, GLOBAL_PROJECT_ID } from '../config.js';
+import { CaptureFailureStore } from '../core/capture_failures.js';
 import { openDb, type DB } from '../core/db.js';
 import { PromptCache, hashPrompt } from '../core/cache.js';
 import { MemoryStore } from '../core/store.js';
@@ -48,6 +49,8 @@ export interface PrePromptOutput {
   matchKind?: 'exact' | 'fuzzy';
   similarity?: number;
   reason?: 'no-hit' | 'fingerprint-mismatch' | 'cache-disabled';
+  // Shown to the user by the agent, not added to the model's context.
+  systemMessage?: string;
   hookSpecificOutput?: {
     hookEventName: 'UserPromptSubmit';
     additionalContext: string;
@@ -354,6 +357,18 @@ async function buildMemoryContext(
   };
 }
 
+function captureFailureNotice(db: DB, projectId: string): { systemMessage?: string } {
+  try {
+    const failure = new CaptureFailureStore(db).takeUnnotified(projectId);
+    if (!failure) return {};
+    return {
+      systemMessage: `Somtum could not save a session: ${failure.error}. Run \`somtum doctor\`.`,
+    };
+  } catch {
+    return {};
+  }
+}
+
 export async function runPrePrompt(
   payload: PrePromptPayload,
   opts: PrePromptOptions = {},
@@ -376,6 +391,7 @@ export async function runPrePrompt(
   const globalDb = existsSync(gPath) ? openDb({ path: gPath }) : null;
 
   try {
+    const notice = captureFailureNotice(db, projectId);
     const cache = new PromptCache(db);
     const currentHash = hashPrompt(prompt);
 
@@ -456,6 +472,7 @@ export async function runPrePrompt(
       );
       new TokenLedger(db).record(projectId, 'injection', countTokens(context), parsed.session_id ?? null);
       const out: PrePromptOutput = {
+        ...notice,
         ok: true,
         hit: true,
         matchKind,
@@ -521,6 +538,7 @@ export async function runPrePrompt(
       new TokenLedger(db).record(projectId, 'injection', tokens, sessionId ?? null);
 
       return {
+        ...notice,
         ok: true,
         hit: false,
         reason,
@@ -531,7 +549,7 @@ export async function runPrePrompt(
       };
     }
 
-    return { ok: true, hit: false, reason };
+    return { ...notice, ok: true, hit: false, reason };
   } finally {
     if (ownsDb) db.close();
     globalDb?.close();
