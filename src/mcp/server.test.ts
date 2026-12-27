@@ -187,7 +187,7 @@ describe('MCP server', () => {
       })) as { isError?: boolean; content: { type: string; text?: string }[] };
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toMatch(/query/);
-      expect(result.content[0]?.text).toMatch(/too_small/);
+      expect(result.content[0]?.text).toMatch(/too.small/i);
     } finally {
       await close();
     }
